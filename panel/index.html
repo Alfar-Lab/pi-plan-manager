@@ -69,12 +69,21 @@
     </div>
     <button id="refresh" class="order-2 sm:order-none text-ink bg-control border border-line rounded-md px-3 py-1.5 text-xs sm:text-sm cursor-pointer hover:border-success/50 hover:text-success-ink transition-colors focus-visible:ring-2 focus-visible:ring-success/80 outline-none">Refresh</button>
     <select id="project" aria-label="Project" class="order-3 sm:order-none w-full sm:w-auto min-w-0 sm:max-w-[420px] truncate text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors"></select>
-    <select id="plan-filter" aria-label="Completion filter" class="order-4 sm:order-none text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors">
-      <option value="all">All plans</option>
-      <option value="zero">0%</option>
-      <option value="partial">1–99%</option>
-      <option value="complete">100%</option>
-    </select>
+    <fieldset id="plan-filter" class="order-4 sm:order-none flex flex-wrap items-center gap-x-3 gap-y-2 text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm">
+      <legend class="sr-only">Plan status</legend>
+      <label class="inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+        <input type="checkbox" value="not_started" checked class="accent-success focus-visible:ring-2 focus-visible:ring-success/80">
+        Not Started
+      </label>
+      <label class="inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+        <input type="checkbox" value="in_progress" checked class="accent-success focus-visible:ring-2 focus-visible:ring-success/80">
+        On Progress
+      </label>
+      <label class="inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+        <input type="checkbox" value="completed" class="accent-success focus-visible:ring-2 focus-visible:ring-success/80">
+        Completed
+      </label>
+    </fieldset>
     <select id="plan-sort" aria-label="Sort plans" class="order-4 sm:order-none text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors">
       <option value="completion">Sort: completion</option>
       <option value="name">Sort: A–Z</option>

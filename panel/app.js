@@ -18,7 +18,7 @@
   var host = window.parent !== window;
 
   // ============== state ==============
-  var state = { data: null, project: "", query: "", filter: "all", sort: "completion", open: new Map(), waveTab: new Map(), cwd: params.get("cwd") || "" };
+  var state = { data: null, project: "", query: "", sort: "completion", open: new Map(), waveTab: new Map(), cwd: params.get("cwd") || "" };
 
   // ============== host bridge ==============
   function sendHost(message) {
@@ -103,7 +103,9 @@
   function stats(phases) {
     var tasks = phases.flatMap(function (phase) { return phase.tasks; });
     var completed = tasks.filter(function (task) { return task.status === "completed"; }).length;
-    return { completed: completed, total: tasks.length, percent: tasks.length ? Math.round(completed * 100 / tasks.length) : 0 };
+    var status = tasks.length && completed === tasks.length ? "completed"
+      : tasks.some(function (task) { return task.status !== "todo"; }) ? "in_progress" : "not_started";
+    return { completed: completed, total: tasks.length, percent: tasks.length ? Math.round(completed * 100 / tasks.length) : 0, status: status };
   }
   function completionClass(value) {
     return value === 100 ? "complete" : value === 0 ? "zero" : "partial";
@@ -346,10 +348,11 @@
       return;
     }
     var query = state.query.trim().toLowerCase();
+    var statuses = Array.from(document.querySelectorAll("#plan-filter input:checked"), function (input) { return input.value; });
     var plans = project.plans
       .filter(function (plan) { return !query || planTitle(plan).toLowerCase().includes(query); })
       .map(function (plan) { return { plan: plan, planStats: stats(plan.phases) }; })
-      .filter(function (entry) { return state.filter === "all" || completionClass(entry.planStats.percent) === state.filter; })
+      .filter(function (entry) { return statuses.includes(entry.planStats.status); })
       .sort(function (a, b) { return PLAN_SORT[state.sort](a, b) || a.plan.name.localeCompare(b.plan.name); })
       .map(function (entry) { return Plan({ plan: entry.plan, planStats: entry.planStats, projectId: project.id }); })
       .join("");
@@ -410,7 +413,7 @@
 
   // ============== event handlers ==============
   document.querySelector("#project").addEventListener("change", function (event) { state.project = event.target.value; render(); });
-  document.querySelector("#plan-filter").addEventListener("change", function (event) { state.filter = event.target.value; render(); });
+  document.querySelector("#plan-filter").addEventListener("change", render);
   document.querySelector("#plan-sort").addEventListener("change", function (event) { state.sort = event.target.value; render(); });
   document.querySelector("#search").addEventListener("input", function (event) { state.query = event.target.value; render(); });
   document.querySelector("#refresh").addEventListener("click", load);

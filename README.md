@@ -239,7 +239,7 @@ ppm dashboard_serve            # http://127.0.0.1:4173/index.html (or /task.html
 
 In pi-web, the same view is available as the **Project Plan** panel (`panel/index.html`) without running a server.
 
-Shows every registered project (or only `--project`). Plans are sorted by completion, lowest first. Phases and tasks are collapsible, and the current phase opens by default. Buttons copy ready-made Execute/Audit prompts for your agent. The page loads Tailwind and fonts from public CDNs, so it needs internet access to render styled.
+Shows every registered project (or only `--project`). Plans are sorted by completion, lowest first. Use the plan status checkboxes to show any combination of **Not Started**, **On Progress**, and **Completed**. By default, only **Not Started** and **On Progress** are checked. Phases and tasks are collapsible, and the current phase opens by default. Buttons copy ready-made Execute/Audit prompts for your agent. The page loads Tailwind and fonts from public CDNs, so it needs internet access to render styled.
 
 ## Data locations
 

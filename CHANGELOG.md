@@ -1,0 +1,20 @@
+# Changelog
+
+## [3.0.0]
+
+### Breaking changes
+
+- The standalone dashboard server and all CLI commands now ship in one Rust binary. The npm package no longer installs a CLI. Build with `cargo install --locked --path .` from the release checkout, or use a matching release binary.
+- The Pi extension still registers its `ppm` tool in TypeScript. Put the native CLI on `PATH`, or set `PPM_RUST_BIN` to the binary's absolute path. If an old Node.js shim shadows it, move the native CLI earlier on `PATH`.
+- New plans use `metadata.json` and separate topic documents instead of `plan.md`. Existing `.ppm` directories do not need conversion to run the Rust CLI. To convert a legacy `plan.md` to metadata, run `ppm migrate_metadata --plan <name>`; the original file stays in place.
+
+### Added
+
+- Patch tasks by ID and track progress without rewriting phase files manually.
+- View plans, dependency waves, and task progress in the pi-web Project Plan panel. The dashboard can also reformat legacy task data.
+
+### Changed
+
+- All 23 CLI commands run without Node.js or npm. Rust and Cargo are only needed to build from source.
+
+[3.0.0]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v2.0.0...v3.0.0

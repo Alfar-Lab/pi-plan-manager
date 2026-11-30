@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.1.0]
+
+### Added
+
+- CLI task and phase writes automatically stamp the phase and affected tasks in UTC and refresh the existing plan metadata's last-updated time.
+
+### Changed
+
+- Use the same four-row dashboard toolbar at every viewport width: title and refresh, project, status filters and sort, then search.
+- Refresh the README dashboard screenshot.
+
 ## [3.0.1]
 
 ### Changed
@@ -24,5 +35,6 @@
 
 - All 23 CLI commands run without Node.js or npm. Rust and Cargo are only needed to build from source.
 
+[3.1.0]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v2.0.0...v3.0.0

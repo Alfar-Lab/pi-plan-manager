@@ -62,14 +62,16 @@
   </style>
 </head>
 <body class="text-ink font-sans antialiased max-w-[1400px] mx-auto px-3 py-4 sm:px-6 sm:py-8 selection:bg-success/30">
-  <header class="flex gap-2 items-center flex-wrap mb-3 pb-3 border-b border-line">
-    <div class="mr-auto sm:mr-2 flex items-baseline gap-2">
-      <h1 class="text-base sm:text-[1.1rem] font-semibold tracking-tight text-heading m-0">Pi Plan Manager</h1>
-      <span class="font-mono text-[11px] text-dim">ppm</span>
+  <header class="grid grid-cols-[minmax(0,5fr)_minmax(0,3fr)] gap-2 mb-3 pb-3 border-b border-line">
+    <div class="col-span-full flex items-center justify-between gap-2">
+      <div class="flex flex-wrap items-baseline gap-x-2">
+        <h1 class="text-base sm:text-[1.1rem] font-semibold tracking-tight text-heading m-0">Pi Plan Manager</h1>
+        <span class="font-mono text-[11px] text-dim">ppm</span>
+      </div>
+      <button id="refresh" class="shrink-0 text-ink bg-control border border-line rounded-md px-3 py-1.5 text-xs sm:text-sm cursor-pointer hover:border-success/50 hover:text-success-ink transition-colors focus-visible:ring-2 focus-visible:ring-success/80 outline-none">Refresh</button>
     </div>
-    <button id="refresh" class="order-2 sm:order-none text-ink bg-control border border-line rounded-md px-3 py-1.5 text-xs sm:text-sm cursor-pointer hover:border-success/50 hover:text-success-ink transition-colors focus-visible:ring-2 focus-visible:ring-success/80 outline-none">Refresh</button>
-    <select id="project" aria-label="Project" class="order-3 sm:order-none w-full sm:w-auto min-w-0 sm:max-w-[420px] truncate text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors"></select>
-    <fieldset id="plan-filter" class="order-4 sm:order-none flex flex-wrap items-center gap-x-3 gap-y-2 text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm">
+    <select id="project" aria-label="Project" class="col-span-full min-w-0 truncate text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors"></select>
+    <fieldset id="plan-filter" class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm">
       <legend class="sr-only">Plan status</legend>
       <label class="inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
         <input type="checkbox" value="not_started" checked class="accent-success focus-visible:ring-2 focus-visible:ring-success/80">
@@ -84,13 +86,13 @@
         Completed
       </label>
     </fieldset>
-    <select id="plan-sort" aria-label="Sort plans" class="order-4 sm:order-none text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors">
+    <select id="plan-sort" aria-label="Sort plans" class="min-w-0 self-start truncate text-ink bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors">
       <option value="completion">Sort: completion</option>
       <option value="name">Sort: A–Z</option>
       <option value="created">Sort: newest created</option>
       <option value="updated">Sort: recently updated</option>
     </select>
-    <input id="search" type="search" aria-label="Search plan titles" placeholder="Search plan titles…" class="order-5 sm:order-none flex-1 min-w-0 sm:min-w-[240px] sm:flex-none text-ink placeholder:text-dim bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors">
+    <input id="search" type="search" aria-label="Search plan titles" placeholder="Search plan titles…" class="col-span-full min-w-0 text-ink placeholder:text-dim bg-control border border-line rounded-md px-2.5 py-1.5 text-xs sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-success/80 hover:border-edge transition-colors">
   </header>
   <main id="content" class="space-y-2">
     <p class="text-dim text-sm">Loading…</p>

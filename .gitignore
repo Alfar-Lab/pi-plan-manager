@@ -10,3 +10,4 @@ config.json
 .opencode/
 .playwright-mcp/
 *.tgz
+/target/

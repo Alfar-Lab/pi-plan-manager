@@ -1,0 +1,15 @@
+[package]
+name = "ppm"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+include = ["src/**", "tests/**", "operations.json", "panel/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std", "now"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+tiny_http = "0.12"

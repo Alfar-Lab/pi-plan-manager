@@ -4,43 +4,40 @@ Use this flow for installing `ppm`, fixing PATH exposure, enabling automatic ski
 
 ## 1. Check prerequisites
 
-Verify Node.js is version 18 or newer:
+Verify stable Rust and Cargo are available for building the CLI:
 
 ```bash
-node --version
+rustc --version
+cargo --version
 ```
 
-If Node.js is missing or older than 18, stop and ask the user to install or select a supported version.
+If Cargo is missing, stop and ask the user to install stable Rust. Running the compiled CLI does not require Rust or Node.js.
 
-## 2. Install the CLI shim
+## 2. Install the native CLI
 
 From the pi-plan-manager skill package root, run or instruct:
 
 ```bash
-npm link
+cargo install --locked --path .
 ```
 
 Verify that the command resolves without a full path:
 
 ```bash
 command -v ppm
-npm prefix -g
+ppm --help
 ```
 
 On Windows, use:
 
 ```powershell
-where ppm
-npm prefix -g
+where.exe ppm
+ppm --help
 ```
 
-If the command does not resolve, explain that npm's global executable directory must be on `PATH`. On Unix/macOS, it is usually `<prefix>/bin`, where `<prefix>` is the output of `npm prefix -g`:
+Confirm `ppm` resolves to the Cargo-installed binary, not a shim from a previous installation. If needed, use the install directory Cargo printed, normally `~/.cargo/bin` on Unix or `%USERPROFILE%\.cargo\bin` on Windows. Put it before any old shim on `PATH`; Pi can also use an absolute binary path in `PPM_RUST_BIN`.
 
-```bash
-export PATH="<prefix>/bin:$PATH"
-```
-
-Ask before editing any shell profile. Never silently modify `.profile`, `.bashrc`, `.zshrc`, PowerShell profiles, or equivalent configuration. On Windows, ask before changing the relevant user `PATH`; do not assume or invent a prefix location. Do not recommend invoking `bin/ppm.js` by full path as a routine workaround.
+Ask before editing any shell profile. Never silently modify `.profile`, `.bashrc`, `.zshrc`, PowerShell profiles, or equivalent configuration. On Windows, ask before changing the relevant user `PATH`.
 
 Restart the shell and agent client after a PATH change or installation so both reload the command and skill.
 

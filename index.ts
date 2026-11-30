@@ -1,17 +1,20 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
+import { once } from "node:events";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-// Thin wrapper over bin/ppm.js: same operations, same validation, same output as the CLI.
+// Pi owns registration; the CLI owns plan behavior.
 const require = createRequire(import.meta.url);
-const CLI = require.resolve("./bin/ppm.js");
-const ops: { name: string; usage: string }[] = [
-	...require("./bin/commands/setup/operation.js"),
-	...require("./bin/commands/task/operation.js"),
-];
+const ops = require("./operations.json") as { name: string; usage: string }[];
+
+function ppmBinary(): string {
+	const path = process.env.PPM_RUST_BIN;
+	if (path && !isAbsolute(path)) throw new Error("PPM_RUST_BIN must be an absolute path");
+	return path || "ppm";
+}
 
 const str = (description: string) => Type.Optional(Type.String({ description }));
 const flag = (description: string) => Type.Optional(Type.Boolean({ description }));
@@ -64,22 +67,32 @@ export default function (pi: ExtensionAPI) {
 		async execute(_id, p, signal, _onUpdate, ctx) {
 			const args: string[] = [p.op];
 			for (const [key, value] of Object.entries(p)) {
-				if (key === "op" || value === undefined || value === false) continue;
+				if (key === "op" || value === undefined || (value === false && key !== "task")) continue;
 				args.push(`--${key.replace(/_/g, "-")}`);
-				if (value !== true) args.push(typeof value === "string" ? value : JSON.stringify(value));
+				if (value !== true || key === "task") args.push(typeof value === "string" ? value : JSON.stringify(value));
 			}
 
-			if (p.op === "dashboard_serve") {
-				// Long-lived server: detach so the tool returns. ponytail: startup errors (e.g. port in use) surface only via check_dashboard.
-				spawn(process.execPath, [CLI, ...args], { cwd: ctx.cwd, detached: true, stdio: "ignore" }).unref();
-				return { content: [{ type: "text", text: `Dashboard starting on port ${p.port ?? "4173"}. Run op check_dashboard to confirm.` }], details: undefined };
-			}
+			const binary = ppmBinary();
+			try {
+				if (p.op === "dashboard_serve") {
+					// ponytail: wait for spawn, not server readiness; check_dashboard confirms readiness.
+					const child = spawn(binary, args, { cwd: ctx.cwd, detached: true, stdio: "ignore" });
+					await once(child, "spawn");
+					child.unref();
+					return { content: [{ type: "text", text: `Dashboard starting on port ${p.port ?? "4173"}. Run op check_dashboard to confirm.` }], details: undefined };
+				}
 
-			const r = await pi.exec(process.execPath, [CLI, ...args], { cwd: ctx.cwd, signal });
-			const t = truncateHead(`${r.stdout}${r.stderr}`.trim() || "(no output)", { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES });
-			const text = t.truncated ? `${t.content}\n[truncated: ${t.outputLines} of ${t.totalLines} lines]` : t.content;
-			if (r.code !== 0) throw new Error(`exit ${r.code}\n${text}`);
-			return { content: [{ type: "text", text }], details: undefined };
+				const r = await pi.exec(binary, args, { cwd: ctx.cwd, signal });
+				const t = truncateHead(`${r.stdout}${r.stderr}`.trim() || "(no output)", { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES });
+				const text = t.truncated ? `${t.content}\n[truncated: ${t.outputLines} of ${t.totalLines} lines]` : t.content;
+				if (r.code !== 0) throw new Error(`exit ${r.code}\n${text}`);
+				return { content: [{ type: "text", text }], details: undefined };
+			} catch (error) {
+				if ((error as { code?: string }).code === "ENOENT") {
+					throw new Error(`Cannot start ${binary}. Install the Rust CLI with cargo install --locked --path . and put Cargo's bin directory on PATH, or set PPM_RUST_BIN.`);
+				}
+				throw error;
+			}
 		},
 	});
 }

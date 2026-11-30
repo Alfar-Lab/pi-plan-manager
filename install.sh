@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh - install pi-plan-manager skill and link the `ppm` CLI
+# install.sh - install pi-plan-manager skill and compile the native `ppm` CLI
 #
 # Usage:
 #   ./install.sh [--client opencode|claude|codex|pi|all] [--mode copy|link]
@@ -9,13 +9,12 @@
 #   copy - copy skill files into the agent's skills directory (default, frozen install)
 #   link - symlink the source repo into the agent's skills directory (development)
 #
-# Always runs `npm link` so `ppm` is exposed on PATH for the chosen client(s).
-# Requires Node.js >=18 and npm on PATH. Runs on POSIX shells; on Windows use WSL or Git Bash.
+# Installs `ppm` via Cargo. --uninstall removes skills only; run cargo uninstall ppm for the CLI.
+# Requires Rust and Cargo to install. On Windows use WSL or Git Bash.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_NAME="pi-plan-manager"
-PACKAGE_NAME="pi-plan-manager"
 
 CLIENT="opencode"
 MODE="copy"
@@ -85,39 +84,13 @@ copy_tree() {
 		ok "linked skill -> $dest/$SKILL_NAME"
 	else
 		mkdir -p "$dest/$SKILL_NAME"
-		# Copy only what package.json "files" publishes (+ package.json itself).
+		# Ship build sources in copies so the skill's install flow works from there too.
 		local item
-		local files
-		files="$(node -p 'require(process.argv[1]).files.join(" ")' "$REPO_ROOT/package.json")" || fail "cannot read package.json files"
-		for item in package.json $files; do
-			[[ -e "$REPO_ROOT/$item" ]] || continue
-			mkdir -p "$dest/$SKILL_NAME/$(dirname "$item")"
+		for item in package.json index.ts SKILL.md prompts README.md LICENSE Cargo.toml Cargo.lock operations.json src panel; do
 			cp -R "$REPO_ROOT/$item" "$dest/$SKILL_NAME/$item"
 		done
 		ok "copied skill -> $dest/$SKILL_NAME"
 	fi
-}
-
-# First installed client dir, used as the single `npm link` source.
-first_installed() {
-	local c
-	for c in opencode claude codex pi; do
-		if [[ -f "$(client_dir "$c")/$SKILL_NAME/package.json" ]]; then
-			echo "$(client_dir "$c")/$SKILL_NAME"
-			return 0
-		fi
-	done
-	return 1
-}
-
-link_bin() {
-	local pkg_dir="$1"
-	[[ -d "$pkg_dir" ]] || return 0
-	( cd "$pkg_dir" && npm link --no-audit --no-fund >/dev/null ) || fail "npm link failed in $pkg_dir"
-}
-
-unlink_bin() {
-	npm uninstall -g "$PACKAGE_NAME" --no-audit --no-fund >/dev/null 2>&1 || true
 }
 
 remove_skill() {
@@ -130,59 +103,34 @@ remove_skill() {
 	ok "removed skill from $dir/$SKILL_NAME"
 }
 
-command -v node >/dev/null || fail "node not found in PATH"
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[[ "$NODE_MAJOR" -ge 18 ]] || fail "node >=18 required (found $NODE_MAJOR)"
-command -v npm >/dev/null || fail "npm not found in PATH"
-
 if [[ "$ACTION" == "uninstall" ]]; then
 	log "uninstalling $SKILL_NAME"
-	# Unlink before deleting dirs: npm leaves a dangling shim if the link target is already gone.
-	unlink_bin
 	for c in $(clients "$CLIENT"); do
 		d="$(client_dir "$c")"
 		remove_skill "$d"
 	done
-	# Keep `ppm` alive while any client still has the skill; repoint it there.
-	if remaining="$(first_installed)"; then
-		link_bin "$remaining"
-		ok "ppm relinked to $remaining"
-	else
-		ok "ppm unlinked"
-	fi
-	ok "uninstall complete"
+	ok "uninstall complete; shared CLI unchanged (cargo uninstall ppm to remove it)"
 	exit 0
 fi
+
+command -v cargo >/dev/null || fail "cargo not found in PATH; install stable Rust first"
 
 log "installing $SKILL_NAME"
 log "  source : $REPO_ROOT"
 log "  client : $CLIENT"
 log "  mode   : $MODE"
 
+cargo install --locked --path "$REPO_ROOT" || fail "Cargo installation failed"
+
 for c in $(clients "$CLIENT"); do
 	d="$(client_dir "$c")"
 	copy_tree "$d"
 done
 
-# Single global `ppm`: link once (source repo in link mode, first installed copy otherwise).
-if [[ "$MODE" == "link" ]]; then
-	link_bin "$REPO_ROOT"
-	ok "ppm linked to $REPO_ROOT"
-else
-	pkg="$(first_installed)" || fail "no installed copy found to link"
-	link_bin "$pkg"
-	ok "ppm linked to $pkg"
-fi
-
+# Cargo prints its actual install directory if a custom install root is configured.
 if command -v ppm >/dev/null 2>&1; then
-	ok "ppm available at $(command -v ppm)"
-	ok "install complete"
-	exit 0
+	ok "ppm resolves to $(command -v ppm); check it matches the installed Cargo binary"
+else
+	warn "ppm is not on PATH; add Cargo's install bin directory (normally ~/.cargo/bin)"
 fi
-
-NPM_GLOBAL_BIN="$(npm prefix -g 2>/dev/null)/bin"
-warn "ppm is not on PATH"
-echo "Add this to your shell profile (~/.bashrc, ~/.zshrc, etc.) and reload:"
-echo "    export PATH=\"$NPM_GLOBAL_BIN:\$PATH\""
-echo "Then verify: command -v ppm && ppm"
-exit 1
+ok "install complete"

@@ -1,7 +1,7 @@
 ---
 name: pi-plan-manager
 description: Create, execute, and track structured project plans with phased JSON tasks, progress updates, and verification. Use for project planning, implementation plans, task breakdowns, plan execution, progress tracking, and resuming interrupted work.
-compatibility: Requires Node.js >=18 and an Agent Skills-compatible client that can execute local CLI commands.
+compatibility: Requires the native ppm binary on PATH and an Agent Skills-compatible client that can execute local CLI commands.
 metadata:
   cli: ppm
   task-format: json

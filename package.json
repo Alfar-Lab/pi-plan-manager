@@ -14,9 +14,6 @@
     "url": "https://github.com/Alfar-Lab/pi-plan-manager/issues"
   },
   "type": "commonjs",
-  "bin": {
-    "ppm": "bin/ppm.js"
-  },
   "pi": {
     "extensions": [
       "./index.ts"
@@ -46,12 +43,12 @@
     "prompts/installation-flow.md",
     "README.md",
     "LICENSE",
-    "bin",
+    "operations.json",
+    "Cargo.toml",
+    "Cargo.lock",
+    "src",
     "panel"
   ],
-  "engines": {
-    "node": ">=18"
-  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"
@@ -63,9 +60,5 @@
     "typebox": {
       "optional": true
     }
-  },
-  "scripts": {
-    "check": "node test/self-check.js",
-    "sync:tailwind": "curl -fsSL https://cdn.tailwindcss.com -o panel/tailwind.js"
   }
 }

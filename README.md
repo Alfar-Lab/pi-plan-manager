@@ -1,6 +1,6 @@
 # Pi Plan Manager
 
-Agent Skill and zero-dependency CLI (`ppm`) for planning, executing, and auditing multi-phase project plans with AI coding agents, designed for orchestrators that dispatch work to parallel sub agents.
+Agent Skill and native Rust CLI (`ppm`) for planning, executing, and auditing multi-phase project plans with AI coding agents, designed for orchestrators that dispatch work to parallel sub agents.
 
 Works with pi (native tool + pi-web panel), OpenCode, Claude Code, Codex, and any Agent Skills-compatible client.
 
@@ -21,18 +21,21 @@ Works with pi (native tool + pi-web panel), OpenCode, Claude Code, Codex, and an
 
 ## Requirements
 
-- Node.js >= 18 and `npm`
-- An Agent Skills-compatible client that can run local commands
+- Stable Rust and Cargo to build or install from source. The installed `ppm` binary does not need Rust, Node.js, or npm to run.
+- An Agent Skills-compatible client if you want to use the skill.
 
 ## Installation
 
 ### pi (native tool)
 
+From a local checkout:
+
 ```bash
-pi install git:github.com/Alfar-Lab/pi-plan-manager
+cargo install --locked --path .
+pi install .
 ```
 
-Registers the `ppm` tool, the `pi-plan-manager` skill, and the pi-web **Project Plan** panel. No `npm link` or PATH setup needed. For development, install a local checkout instead: `pi install ./path/to/pi-plan-manager`. Tool params mirror CLI flags: `ppm({ op: "task_get", plan: "demo", phase: "phase_0", task_id: "API-1" })`.
+Pi registers the TypeScript `ppm` tool, the `pi-plan-manager` skill, and the pi-web **Project Plan** panel. It calls the native CLI from `PATH`. If Pi uses a different `PATH`, set `PPM_RUST_BIN` to the absolute path of the binary before starting Pi. Tool params mirror CLI flags: `ppm({ op: "task_get", plan: "demo", phase: "phase_0", task_id: "API-1" })`.
 
 ### One-shot installer (Linux/macOS, WSL, Git Bash)
 
@@ -48,7 +51,7 @@ cd pi-plan-manager
 ./install.sh --uninstall         # remove the skill; add --client to target one client
 ```
 
-The installer copies the skill into the client's skills directory and runs `npm link` once so `ppm` is on `PATH`. Cloning directly into a skills directory and running `./install.sh` there is also safe: that checkout is used in place.
+The installer builds and installs `ppm` with Cargo, then copies or links the skill into the selected clients' directories. A checkout already in a skills directory is used in place. `--uninstall` only removes the selected skill copies or links; `cargo uninstall ppm` removes the shared binary.
 
 | Client | Skills directory |
 |---|---|
@@ -62,12 +65,12 @@ The installer copies the skill into the client's skills directory and runs `npm 
 ```bash
 git clone https://github.com/Alfar-Lab/pi-plan-manager.git ~/.claude/skills/pi-plan-manager
 cd ~/.claude/skills/pi-plan-manager
-npm link
+cargo install --locked --path .
 ```
 
-For other clients, clone into the client's configured skills directory, keeping the folder name `pi-plan-manager`, then run `npm link`.
+For other clients, use their configured skills directory, keeping the folder name `pi-plan-manager`. For CLI-only use, build from any checkout and skip the skill installation.
 
-If `command -v ppm` (Windows: `where ppm`) prints nothing, add npm's global bin directory to `PATH`: `<prefix>/bin` on Unix/macOS, where `<prefix>` is the output of `npm prefix -g`. Restart the terminal and the agent client afterwards.
+Run `command -v ppm` (Windows: `where.exe ppm`) and confirm it resolves to the Cargo-installed binary, normally in `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows). Add Cargo's bin directory to `PATH` if needed, then restart your shell and agent. If an old Node.js shim comes first, remove it or put Cargo's bin directory before it. Existing `.ppm` plans do not need conversion.
 
 ### Optional: automatic use
 
@@ -246,13 +249,16 @@ Shows every registered project (or only `--project`). Plans are sorted by comple
 
 ## Security and privacy
 
-Everything stays on your machine. The dashboard binds to `127.0.0.1`, rejects requests whose `Host` header is not `127.0.0.1` or `localhost` (DNS-rebinding guard), serves `GET` only, and has no authentication. Do not publish `.ppm/` or `config.json` if your plans contain private information.
+Plan data stays on your machine. The dashboard binds to `127.0.0.1`, rejects requests whose `Host` header is not `127.0.0.1` or `localhost` on the serving port (DNS-rebinding guard), and has no authentication. It uses `GET` for viewing and a guarded `POST` for the explicit Reformat Plan action. Do not publish `.ppm/` or `config.json` if your plans contain private information.
 
 ## Development
 
 ```bash
-npm run check        # test/self-check.js: runs the real CLI against a temp project
-npm pack --dry-run   # inspect the published file list
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked           # runs the CLI against temporary projects with no Node.js on PATH
+cargo build --locked --release
+./target/release/ppm --help   # use ppm.exe on Windows
 ```
 
 ## License

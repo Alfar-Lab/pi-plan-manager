@@ -239,9 +239,9 @@ When `ppm` writes a phase, it sets the phase's `updated_at` and each task it add
 ppm dashboard_serve            # http://127.0.0.1:4173/index.html (or /task.html)
 ```
 
-In pi-web, the same view is available as the **Project Plan** panel (`panel/index.html`) without running a server.
+In pi-web, the same view is available as the **Project Plan** panel (`panel/index.html`) without running a server. The **Project** dropdown lists worktrees of the session's Git repository. Picking one reads its own `.ppm/` without changing the chat session.
 
-Shows every registered project (or only `--project`). Plans are sorted by completion, lowest first. Use the plan status checkboxes to show any combination of **Not Started**, **On Progress**, and **Completed**. By default, only **Not Started** and **On Progress** are checked. Phases and tasks are collapsible, and the current phase opens by default. Buttons copy ready-made Execute/Audit prompts for your agent. The page loads Tailwind and fonts from public CDNs, so it needs internet access to render styled.
+The standalone dashboard shows every registered project (or only `--project`). Plans are sorted by completion, lowest first. Use the plan status checkboxes to show any combination of **Not Started**, **On Progress**, and **Completed**. By default, only **Not Started** and **On Progress** are checked. Phases and tasks are collapsible, and the current phase opens by default. Buttons copy ready-made Execute/Audit prompts for your agent. The page loads Tailwind and fonts from public CDNs, so it needs internet access to render styled.
 
 ## Data locations
 

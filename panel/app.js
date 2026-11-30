@@ -24,6 +24,11 @@
   function sendHost(message) {
     if (host) window.parent.postMessage(message, "*");
   }
+  function projectPrompt(prompt) {
+    if (!host || !state.project || state.project === state.cwd) return prompt;
+    return "Use the project at " + JSON.stringify(state.project) + " for all work. Pass this path as the --project argument to every ppm command. " + prompt;
+  }
+
   // Execute/Audit go to the composer (pi-web) or the clipboard (standalone).
   function dispatchPrompt(button) {
     var prompt = button.dataset.prompt;
@@ -249,7 +254,7 @@
     return "Audit " + planName + " only Phase " + phaseName + " using pi-plan-manager skill. Report briefly";
   }
   function PhaseActions(plan, phase) {
-    return '<div class="flex flex-wrap gap-2 items-center my-2">' + Button({ label: "Execute Phase", className: BUTTON_PRIMARY, dataset: { prompt: PhaseExecPrompt(plan.name, phase.name) } }) + Button({ label: "Audit Phase", dataset: { prompt: PhaseAuditPrompt(plan.name, phase.name) } }) + "</div>";
+    return '<div class="flex flex-wrap gap-2 items-center my-2">' + Button({ label: "Execute Phase", className: BUTTON_PRIMARY, dataset: { prompt: projectPrompt(PhaseExecPrompt(plan.name, phase.name)) } }) + Button({ label: "Audit Phase", dataset: { prompt: projectPrompt(PhaseAuditPrompt(plan.name, phase.name)) } }) + "</div>";
   }
   function waveOf(ctx, task) {
     return ctx.wave[task.id] || 1;
@@ -308,7 +313,7 @@
   function PlanActions(plan) {
     var armed = state.armed && state.armed.plan === plan.name && state.armed.until > Date.now();
     var reformat = plan.legacyTasks ? Button({ label: armed ? "Click again to rewrite " + plan.legacyTasks + " task(s)" : "Reformat Plan (" + plan.legacyTasks + ")", className: armed ? BUTTON_PRIMARY : BUTTON, dataset: { reformat: plan.name } }) : "";
-    return '<div class="flex flex-wrap gap-2 items-center my-2.5 sm:my-3">' + Button({ label: "Execute Plan", className: BUTTON_PRIMARY, dataset: { prompt: PlanExecPrompt(plan.name) } }) + Button({ label: "Audit Plan", dataset: { prompt: PlanAuditPrompt(plan.name) } }) + reformat + Button({ label: "Open " + planFileName(plan), dataset: { plan: plan.name, path: plan.filePath || "" } }) + "</div>";
+    return '<div class="flex flex-wrap gap-2 items-center my-2.5 sm:my-3">' + Button({ label: "Execute Plan", className: BUTTON_PRIMARY, dataset: { prompt: projectPrompt(PlanExecPrompt(plan.name)) } }) + Button({ label: "Audit Plan", dataset: { prompt: projectPrompt(PlanAuditPrompt(plan.name)) } }) + reformat + Button({ label: "Open " + planFileName(plan), dataset: { plan: plan.name, path: plan.filePath || "" } }) + "</div>";
   }
   function PlanHeading(plan, percent) {
     return '<span class="flex flex-col gap-0.5 min-w-0 mr-auto"><span class="text-[14px] sm:text-[15px] font-semibold ' + titleClass(percent) + ' truncate">' + esc(planTitle(plan)) + '</span><span class="text-dim text-[10.5px] sm:text-[11.5px] font-normal font-mono">created ' + formatPlanDate(plan.createdAt) + " · updated " + formatPlanDate(plan.lastUpdated) + "</span></span>";
@@ -332,12 +337,16 @@
     rememberAccordions();
     var projects = (state.data && state.data.projects) || [];
     var select = document.querySelector("#project");
-    var previous = state.project || select.value;
-    select.innerHTML = projects.map(function (project) {
+    var previous = state.project || (state.data && state.data.currentProjectId);
+    var options = projects.map(function (project) {
       return '<option value="' + esc(project.id) + '">' + esc(project.name) + " — " + esc(project.path) + "</option>";
     }).join("");
+    if (options !== state.projectOptions) {
+      select.innerHTML = options;
+      state.projectOptions = options;
+    }
     state.project = projects.some(function (project) { return project.id === previous; }) ? previous : (projects[0] ? projects[0].id : "");
-    select.value = state.project;
+    if (select.value !== state.project) select.value = state.project;
     var project = projects.find(function (item) { return item.id === state.project; });
     if (!project) {
       document.querySelector("#content").innerHTML = '<div class="text-muted text-sm border border-dashed border-line rounded-lg p-6 text-center">No <code class="font-mono text-success-ink bg-control px-1.5 py-0.5 rounded">.ppm</code> plan found in this workspace. Run <code class="font-mono text-success-ink bg-control px-1.5 py-0.5 rounded">ppm init</code>.</div>';
@@ -345,6 +354,10 @@
     }
     if (project.error) {
       document.querySelector("#content").innerHTML = '<p class="text-danger-ink text-sm border border-danger-edge bg-danger-surface rounded-lg p-3.5">' + esc(project.error) + "</p>";
+      return;
+    }
+    if (!project.plans) {
+      showLoading();
       return;
     }
     var query = state.query.trim().toLowerCase();
@@ -360,21 +373,41 @@
     document.querySelector("#content").innerHTML = notice + (plans || '<div class="text-muted text-sm border border-dashed border-line rounded-lg p-6 text-center">No plans found.</div>');
   }
 
-  var loading = false;
+  function showLoading() {
+    rememberAccordions();
+    document.querySelector("#content").innerHTML = '<p class="text-muted text-sm p-3.5" role="status">Loading plans…</p>';
+  }
+
+  var requestId = 0, loading = false;
   async function load() {
+    if (!loading && !document.hidden) await reload();
+  }
+
+  async function reload() {
+    // A selection or host context change supersedes any in-flight poll.
+    var id = ++requestId;
     if (!state.cwd && !window.PpmStandalone) {
+      loading = false;
       document.querySelector("#content").innerHTML = '<div class="text-muted text-sm border border-dashed border-line rounded-lg p-6 text-center">Waiting for a workspace…</div>';
       return;
     }
-    if (loading || document.hidden) return;
     loading = true;
     try {
-      state.data = await window.PpmData.loadDashboard(state.cwd);
+      var data = await window.PpmData.loadDashboard(state.cwd, state.selectedProject, state.data && state.data.repo);
+      if (id !== requestId) return;
+      state.data = data;
+      if (!window.PpmStandalone) {
+        var project = data.currentProjectId || "";
+        if (project !== state.project) state.armed = state.notice = null;
+        state.project = project;
+        if (project !== state.selectedProject) state.selectedProject = "";
+      }
       render();
     } catch (error) {
+      if (id !== requestId) return;
       document.querySelector("#content").innerHTML = '<p class="text-danger-ink text-sm border border-danger-edge bg-danger-surface rounded-lg p-3.5">' + esc(error.message) + "</p>";
     } finally {
-      loading = false;
+      if (id === requestId) loading = false;
     }
   }
 
@@ -391,28 +424,48 @@
     state.armed = null;
     button.disabled = true;
     button.textContent = "Reformatting…";
+    var project = state.project, cwd = state.cwd;
+    var notice;
     try {
-      var result = await window.PpmData.migrateFormat(state.project, plan);
-      state.notice = { kind: "info", text: plan + ": migrated " + result.tasks + " task(s) in " + result.phases.length + " phase file(s)." + (result.backup ? " Backup: " + result.backup : "") };
+      var result = await window.PpmData.migrateFormat(project, plan);
+      notice = { kind: "info", text: plan + ": migrated " + result.tasks + " task(s) in " + result.phases.length + " phase file(s)." + (result.backup ? " Backup: " + result.backup : "") };
     } catch (error) {
-      state.notice = { kind: "error", text: plan + ": reformat failed: " + error.message };
+      notice = { kind: "error", text: plan + ": reformat failed: " + error.message };
     }
-    await load();
+    if (project === state.project && cwd === state.cwd) {
+      state.notice = notice;
+      await load();
+    }
   }
 
   // ============== host context ==============
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || typeof data !== "object" || data.type !== "pi-web:context") return;
-    if (typeof data.cwd === "string" && data.cwd && data.cwd !== state.cwd) {
-      state.cwd = data.cwd;
-      load();
+    var cwd = typeof data.cwd === "string" ? data.cwd : "";
+    if (cwd !== state.cwd) {
+      state.cwd = cwd;
+      state.project = "";
+      if (!cwd) state.selectedProject = "";
+      state.data = state.armed = state.notice = null;
+      document.querySelector("#project").innerHTML = state.projectOptions = "";
+      showLoading();
+      reload();
     }
   });
   if (host) sendHost({ type: "pi-web:ready" });
 
   // ============== event handlers ==============
-  document.querySelector("#project").addEventListener("change", function (event) { state.project = event.target.value; render(); });
+  document.querySelector("#project").addEventListener("change", function (event) {
+    state.project = event.target.value;
+    state.armed = state.notice = null;
+    if (window.PpmStandalone) render();
+    else {
+      state.selectedProject = state.project;
+      showLoading();
+      reload();
+    }
+  });
   document.querySelector("#plan-filter").addEventListener("change", render);
   document.querySelector("#plan-sort").addEventListener("change", function (event) { state.sort = event.target.value; render(); });
   document.querySelector("#search").addEventListener("input", function (event) { state.query = event.target.value; render(); });
@@ -427,7 +480,7 @@
     var openButton = event.target.closest("[data-plan]");
     if (!openButton) return;
     var project = state.data && state.data.projects.find(function (item) { return item.id === state.project; });
-    var plan = project && project.plans.find(function (item) { return item.name === openButton.dataset.plan; });
+    var plan = project && project.plans && project.plans.find(function (item) { return item.name === openButton.dataset.plan; });
     if (host) {
       sendHost({ type: "pi-web:open-file", path: openButton.dataset.path });
       return;

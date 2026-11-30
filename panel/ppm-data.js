@@ -450,15 +450,16 @@
   }
 
   function basename(dir) {
-    var normalized = String(dir).replace(/\/+$/, "");
+    var normalized = String(dir).replace(/\\/g, "/").replace(/\/+$/, "");
     return normalized.split("/").pop() || normalized;
   }
 
   // Nearest ancestor of cwd whose `.ppm` directory exists and is readable
   // through pi-web's allowed roots.
-  async function findWorkspaceProject(cwd) {
-    var dir = String(cwd).replace(/\/+$/, "");
+  async function findWorkspaceProject(cwd, checkout) {
+    var dir = String(cwd).replace(/\\/g, "/").replace(/\/+$/, "");
     for (var steps = 0; steps < 64 && dir; steps += 1) {
+      if (checkout && comparablePath(dir) === comparablePath(checkout)) break;
       var entries;
       try {
         entries = await listDir(dir);
@@ -577,8 +578,12 @@
     return { name: name, title: metadata ? metadata.title : name, filePath: filePath, content: content, metadata: metadata, createdAt: dates.createdAt, lastUpdated: dates.lastUpdated, phases: phases, errors: errors, legacyTasks: legacyTasks };
   }
 
+  function plansPath(root) {
+    return root.replace(/[/\\]+$/, "") + "/.ppm";
+  }
+
   async function readProjectData(root, name) {
-    var plansRoot = root + "/.ppm";
+    var plansRoot = plansPath(root);
     try {
       var entries = await listDir(plansRoot);
       var planNames = entries
@@ -588,16 +593,57 @@
       var plans = await Promise.all(planNames.map(function (planName) { return readPlanData(plansRoot, planName); }));
       return { id: root, name: name, path: root, plans: plans };
     } catch (error) {
-      return { id: root, name: name, path: root, plans: [], error: error.message };
+      var project = { id: root, name: name, path: root, plans: [] };
+      if (error.status !== 404) project.error = error.message;
+      return project;
     }
   }
 
-  // Workspace-only: the registered-project list lives in a config file outside
-  // pi-web's allowed roots, so the panel shows the active workspace's `.ppm`.
-  async function loadDashboard(cwd) {
-    var root = await findWorkspaceProject(cwd);
-    var projects = root ? [await readProjectData(root, basename(root))] : [];
-    return { generatedAt: new Date().toISOString(), currentProjectId: root, projects: projects };
+  // Pi Web lists only this repo's worktrees and registers their file roots.
+  async function listWorktrees(cwd) {
+    try {
+      var response = await fetch("/api/worktrees?" + new URLSearchParams({ cwd: cwd }), { cache: "no-store" });
+      if (response.ok) return await response.json();
+    } catch (_error) {
+      // Keep workspace-only support if the host cannot list worktrees.
+    }
+    return null;
+  }
+
+  function comparablePath(path) {
+    var normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
+    return /^(?:[A-Za-z]:|\/\/)/.test(normalized) ? normalized.toLowerCase() : normalized;
+  }
+
+  async function loadDashboard(cwd, selectedProject, previousRepo) {
+    var repo = (await listWorktrees(cwd)) || previousRepo;
+    var worktrees = repo && Array.isArray(repo.worktrees) ? repo.worktrees : [];
+    var projects = worktrees.filter(function (tree) {
+      return tree && typeof tree.path === "string" && tree.path;
+    }).map(function (tree) {
+      return { id: tree.path, path: tree.path, name: tree.branch || basename(tree.path), plans: null };
+    });
+    var checkout;
+    if (projects.length) {
+      checkout = projects.find(function (project) { return project.path === repo.currentWorktreePath; });
+      if (!checkout) {
+        var dir = comparablePath(cwd);
+        // Some worktree layouts nest linked checkouts under the main checkout.
+        checkout = projects.reduce(function (closest, project) {
+          var path = comparablePath(project.path);
+          if ((dir === path || dir.startsWith(path + "/")) && (!closest || project.path.length > closest.path.length)) return project;
+          return closest;
+        }, null);
+      }
+    }
+    // Keep nested PPM workspaces, but never inherit plans above a checkout root.
+    var root = (!projects.length || checkout) ? await findWorkspaceProject(cwd, checkout && checkout.path) : null;
+    if (root) projects.unshift({ id: root, path: root, name: basename(root), plans: null });
+    var index = projects.findIndex(function (project) { return project.id === selectedProject; });
+    if (index < 0) index = root || !checkout ? 0 : projects.indexOf(checkout);
+    var current = projects[index];
+    if (current) projects[index] = await readProjectData(current.path, current.name);
+    return { currentProjectId: current ? current.id : null, projects: projects, repo: repo };
   }
 
   // Writes go through pi-web's upload API (atomic temp-file + rename on overwrite).
@@ -616,8 +662,9 @@
   // ponytail: no cross-process lock here (pi-web has none); a task_* write racing this click can be lost.
   async function migrateFormat(projectPath, plan) {
     if (!PLAN_PATTERN.test(plan)) throw new Error("invalid plan name: " + plan);
-    var tasksDir = projectPath + "/.ppm/" + plan + "/tasks";
-    var names = await listPhaseNames(projectPath + "/.ppm/" + plan);
+    var planDir = plansPath(projectPath) + "/" + plan;
+    var tasksDir = planDir + "/tasks";
+    var names = await listPhaseNames(planDir);
     // Parse + validate everything first so one broken file aborts before any write.
     var pending = (await Promise.all(names.map(async function (name) {
       var file = tasksDir + "/" + name + ".json";

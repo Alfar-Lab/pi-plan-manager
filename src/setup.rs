@@ -46,16 +46,58 @@ pub(crate) fn registered_projects() -> Result<Vec<(String, PathBuf)>, String> {
 
 pub(crate) fn read_metadata(root: &Path) -> Result<Option<Value>, String> {
     let path = root.join(METADATA_FILE);
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(crate::io_error(&error, "read", &path)),
+    let Some(value) = read_metadata_json(&path)? else {
+        return Ok(None);
     };
-    let value: Value = serde_json::from_str(&text)
-        .map_err(|error| format!("metadata.json: invalid JSON [{}]: {error}", path.display()))?;
     crate::validate::validate_metadata(&value)
         .map_err(|error| format!("{error} [{}]", path.display()))?;
     Ok(Some(value))
+}
+
+fn read_metadata_json(path: &Path) -> Result<Option<Value>, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(crate::io_error(&error, "read", path)),
+    };
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|error| format!("metadata.json: invalid JSON [{}]: {error}", path.display()))
+}
+
+pub(crate) fn with_updated_metadata(
+    root: &Path,
+    write_phase: impl FnOnce(DateTime<Utc>) -> Result<(), String>,
+) -> Result<(), String> {
+    let path = root.join(METADATA_FILE);
+    crate::phase::with_file_lock(&path, || {
+        let now = Utc::now();
+        let Some(mut metadata) = read_metadata_json(&path)? else {
+            return write_phase(now);
+        };
+        let fields = metadata.as_object_mut().ok_or_else(|| {
+            format!(
+                "metadata.json: root must be a JSON object [{}]",
+                path.display()
+            )
+        })?;
+        let stamp = format_metadata_timestamp(now.timestamp_millis())
+            .ok_or_else(|| "invalid current timestamp".to_string())?;
+        if fields.get("updated-at").and_then(Value::as_str) == Some(stamp.as_str()) {
+            return write_phase(now);
+        }
+        fields.insert("updated-at".into(), Value::String(stamp));
+        let staged = crate::stage_write(&path, json_pretty(&metadata)?.as_bytes())?;
+        // ponytail: each rename is atomic, not the pair. A journal is only needed for crash recovery across both files.
+        write_phase(now)?;
+        staged.persist(&path).map_err(|error| {
+            format!(
+                "phase saved, but {}",
+                crate::io_error(&error.error, "write", &path)
+            )
+        })?;
+        Ok(())
+    })
 }
 
 fn init(options: &Options<'_>) -> Result<String, String> {
@@ -279,6 +321,10 @@ fn seed_metadata(root: &Path, plan: &str) -> Result<(), String> {
 }
 
 fn create_metadata(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    crate::phase::with_file_lock(path, || create_metadata_locked(path, bytes))
+}
+
+fn create_metadata_locked(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut temporary = path.as_os_str().to_os_string();
     temporary.push(format!(".{}.tmp", std::process::id()));
     let temporary = PathBuf::from(temporary);

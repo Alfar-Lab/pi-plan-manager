@@ -50,6 +50,7 @@ fn command(args: &[&str], project: &Path, home: &Path) -> Output {
         .env_clear()
         .env("PATH", home.join("no-such-bin-directory"))
         .env("HOME", home)
+        .env("TZ", "Pacific/Auckland")
         .current_dir(project)
         .output()
         .unwrap()
@@ -121,6 +122,32 @@ fn tasks(project: &Path, plan: &str, phase: &str) -> Vec<Value> {
         .as_array()
         .unwrap()
         .clone()
+}
+
+fn utc_second() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+fn assert_utc_second(value: &Value, before: &str, after: &str) {
+    let timestamp = value.as_str().expect("timestamp string");
+    assert_eq!(timestamp.len(), 20, "{timestamp}");
+    assert!(timestamp.ends_with('Z'), "{timestamp}");
+    chrono::DateTime::parse_from_rfc3339(timestamp).expect("RFC3339 timestamp");
+    assert!(
+        timestamp >= before && timestamp <= after,
+        "{timestamp} not in [{before}, {after}]"
+    );
+}
+
+fn read_json(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn metadata_minute(phase: &Value) -> String {
+    chrono::DateTime::parse_from_rfc3339(phase["updated_at"].as_str().unwrap())
+        .unwrap()
+        .format("%d-%m-%Y %H:%M")
+        .to_string()
 }
 
 #[test]
@@ -386,6 +413,134 @@ fn task_patch_guards_dependencies_and_progress_are_preserved() {
 }
 
 #[test]
+fn successful_task_mutations_stamp_phase_and_touched_task_timestamps() {
+    let temp = Workspace::new();
+    let project = temp.project();
+    init(&project, &temp.0, "demo");
+    let metadata = project.join(".ppm/demo/metadata.json");
+    let path = phase_file(&project, "demo", "phase_0");
+    let mut expected = read_json(&metadata);
+    let stamp = "2000-01-01T00:00:00Z";
+    let batch =
+        r#"[{"id":"A","title":"A","updated_at":"2000-01-01T00:00:00Z"},{"id":"B","title":"B"}]"#;
+    let cases: &[(&str, &[&str], &[&str])] = &[
+        (
+            "task_upsert",
+            &["--title", "Zero", "--task", batch],
+            &["A", "B"],
+        ),
+        (
+            "task_upsert",
+            &["--title", "Renamed", "--task", r#"{"id":"A","title":"A2"}"#],
+            &["A"],
+        ),
+        ("task_in_progress", &["--task-id", "A"], &["A"]),
+        (
+            "task_write_progress",
+            &["--task-id", "A", "--progress-text", "worked"],
+            &["A"],
+        ),
+        ("task_completed", &["--task-id", "A"], &["A"]),
+        ("task_reset", &["--task-id", "A"], &["A"]),
+        ("task_fail", &["--task-id", "A"], &["A"]),
+        ("task_remove", &["--task-id", "B"], &[]),
+    ];
+    for &(op, options, touched) in cases {
+        if path.exists() {
+            let mut phase = read_json(&path);
+            phase["updated_at"] = json!(stamp);
+            for task in phase["tasks"].as_array_mut().unwrap() {
+                task["updated_at"] = json!(stamp);
+            }
+            fs::write(&path, serde_json::to_vec(&phase).unwrap()).unwrap();
+        }
+        expected["updated-at"] = json!("01-01-2000 00:00");
+        fs::write(&metadata, serde_json::to_vec(&expected).unwrap()).unwrap();
+        let mut args = vec![op, "--plan", "demo", "--phase", "phase_0"];
+        args.extend_from_slice(options);
+        let before = utc_second();
+        success(&args, &project, &temp.0);
+        let after = utc_second();
+        let phase = read_json(&path);
+        assert_utc_second(&phase["updated_at"], &before, &after);
+        let tasks = phase["tasks"].as_array().unwrap();
+        assert_eq!(tasks.len(), if op == "task_remove" { 1 } else { 2 });
+        for task in tasks {
+            let id = task["id"].as_str().unwrap();
+            let timestamp = if touched.contains(&id) {
+                &phase["updated_at"]
+            } else {
+                &json!(stamp)
+            };
+            assert_eq!(&task["updated_at"], timestamp, "{op} {id}");
+        }
+        expected["updated-at"] = json!(metadata_minute(&phase));
+        assert_eq!(read_json(&metadata), expected, "{op}");
+    }
+    assert_eq!(read_json(&path)["title"], "Renamed");
+    assert_eq!(read_json(&path)["tasks"][0]["id"], "A");
+
+    let snapshot = (fs::read(&path).unwrap(), fs::read(&metadata).unwrap());
+    success(
+        &["task_list", "--plan", "demo", "--phase", "phase_0"],
+        &project,
+        &temp.0,
+    );
+    failure(
+        &[
+            "task_upsert",
+            "--plan",
+            "demo",
+            "--phase",
+            "phase_0",
+            "--task",
+            r#"{"id":"A","title":null}"#,
+        ],
+        &project,
+        &temp.0,
+        "title",
+    );
+    assert_eq!(
+        (fs::read(&path).unwrap(), fs::read(&metadata).unwrap()),
+        snapshot
+    );
+}
+
+#[test]
+fn task_mutation_keeps_legacy_plan_without_metadata() {
+    let temp = Workspace::new();
+    let project = temp.project();
+    let legacy_phase = phase_file(&project, "legacy", "phase_0");
+    fs::create_dir_all(legacy_phase.parent().unwrap()).unwrap();
+    write_phase(&project, "legacy", "phase_0", vec![task("A", json!({}))]);
+    let before = utc_second();
+    success(
+        &[
+            "task_write_progress",
+            "--plan",
+            "legacy",
+            "--phase",
+            "phase_0",
+            "--task-id",
+            "A",
+            "--progress-text",
+            "worked",
+        ],
+        &project,
+        &temp.0,
+    );
+    let after = utc_second();
+    let phase_data: Value = serde_json::from_slice(&fs::read(&legacy_phase).unwrap()).unwrap();
+    assert_utc_second(&phase_data["updated_at"], &before, &after);
+    assert_utc_second(&phase_data["tasks"][0]["updated_at"], &before, &after);
+    assert_eq!(
+        phase_data["tasks"][0]["updated_at"],
+        phase_data["updated_at"]
+    );
+    assert!(!project.join(".ppm/legacy/metadata.json").exists());
+}
+
+#[test]
 fn validation_catches_cycles_unknown_ids_warnings_and_file_conflicts() {
     let temp = Workspace::new();
     let project = temp.project();
@@ -510,6 +665,11 @@ fn migration_format_dry_run_backup_and_repeat_are_safe() {
     );
     let path = phase_file(&project, "demo", "phase_1");
     let original = fs::read(&path).unwrap();
+    let metadata_path = project.join(".ppm/demo/metadata.json");
+    let mut expected_metadata = read_json(&metadata_path);
+    expected_metadata["updated-at"] = json!("01-01-2000 00:00");
+    let metadata_before = serde_json::to_vec(&expected_metadata).unwrap();
+    fs::write(&metadata_path, &metadata_before).unwrap();
     let dry = success(
         &["migrate_format", "--plan", "demo", "--dry-run"],
         &project,
@@ -520,7 +680,10 @@ fn migration_format_dry_run_backup_and_repeat_are_safe() {
         "{dry}"
     );
     assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read(&metadata_path).unwrap(), metadata_before);
+    let before = utc_second();
     let output = success(&["migrate_format", "--plan", "demo"], &project, &temp.0);
+    let after = utc_second();
     assert!(
         output.contains("Migrated 1 phase file(s), 1 task(s)"),
         "{output}"
@@ -534,6 +697,11 @@ fn migration_format_dry_run_backup_and_repeat_are_safe() {
         original
     );
     let migrated = tasks(&project, "demo", "phase_1");
+    let migrated_phase = read_json(&path);
+    assert_utc_second(&migrated_phase["updated_at"], &before, &after);
+    assert_eq!(migrated[0]["updated_at"], migrated_phase["updated_at"]);
+    expected_metadata["updated-at"] = json!(metadata_minute(&migrated_phase));
+    assert_eq!(read_json(&metadata_path), expected_metadata);
     assert_eq!(migrated[0]["status"], "todo");
     assert_eq!(migrated[0]["details"]["goal"], "g");
     assert_eq!(migrated[0]["progress"][0]["detail"], "did");

@@ -176,7 +176,7 @@ ppm migrate_metadata --plan <name> [--project <path>] [--dry-run]            # l
 ```
 
 - `title` (required): display and search name, free text. `--plan` is never the title.
-- `created-at`, `updated-at` (required): `DD-MM-YYYY HH:MM` in UTC. `created-at` is set once.
+- `created-at`, `updated-at` (required): `DD-MM-YYYY HH:MM` in UTC. `created-at` is set once. CLI task and phase writes refresh `updated-at` without modifying the changelog.
 - `files` (required, informational): filename to plan-relative path. Synced whenever a phase file is added, renamed, or removed.
 - `change-log` (required): `DD-MM-YYYY HH:MM` (UTC) keys to descriptions. A second change in the same minute is appended to the existing value on a new line, not overwritten.
 - `base-commit` (optional): git HEAD the plan was written against. Execution uses it to detect `HEAD` moves.
@@ -215,6 +215,8 @@ ppm task_write_progress --plan <name> --phase <phase_x> --task-id <id> --progres
 ppm task_upsert --plan <name> --phase <phase_x> --task <json|-> [--title <phase title>] [--force]  # add or merge-patch tasks by id; creates the phase file
 ppm task_remove --plan <name> --phase <phase_x> --task-id <id> [--force]                       # todo/fail task with no dependents
 ```
+
+When `ppm` writes a phase, it sets the phase's `updated_at` and each task it adds, edits, or reformats to the same UTC time (`YYYY-MM-DDTHH:MM:SSZ`) from the system clock. Task removal updates the phase, not the remaining tasks unless their legacy fields were also normalized. `migrate_format` follows the same rules on phases it rewrites. Read-only commands, dry runs, and rejected edits leave timestamps unchanged. Plans without `metadata.json` still work; task commands do not create it.
 
 - Status transitions: `todo|fail -> in_progress -> completed|fail`, `todo -> fail`, and `task_reset` returns any status to `todo`. `task_in_progress` also refuses tasks with unmet `pre_request` and tasks in a phase whose earlier phases are not complete. `--force` skips these guards for manual repair only.
 - `task_write_progress` appends a timestamped entry; `--replace` overwrites the log.

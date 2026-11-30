@@ -300,8 +300,8 @@ fn read_plan(project: &Path, name: &str) -> Value {
     for phase_name in names {
         match crate::phase::read_raw(&root, &phase_name) {
             Ok((raw, legacy)) => {
-                legacy_tasks += legacy;
-                let phase = crate::phase::analyze(&raw, &phase_name, legacy);
+                legacy_tasks += legacy.len();
+                let phase = crate::phase::analyze(&raw, &phase_name, legacy.len());
                 let (lint_errors, warnings) = crate::validate::lint_phase(&phase);
                 let schedule = Schedule::new(&phase.tasks);
                 let mut waves = serde_json::Map::new();

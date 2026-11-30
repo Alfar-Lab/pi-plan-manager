@@ -32,16 +32,40 @@ fn phase_path(root: &Path, name: &str) -> PathBuf {
     root.join("tasks").join(format!("{name}.json"))
 }
 
-pub(crate) fn write(root: &Path, name: &str, phase: &Value) -> Result<(), String> {
+pub(crate) fn write(
+    root: &Path,
+    name: &str,
+    phase: &mut Value,
+    touched: &HashSet<String>,
+) -> Result<(), String> {
     validate_phase(phase, name)?;
-    let mut data = serde_json::to_vec_pretty(phase).map_err(|error| error.to_string())?;
-    data.push(b'\n');
-    crate::atomic_write(&phase_path(root, name), &data)
+    crate::setup::with_updated_metadata(root, |now| {
+        let stamp = Value::String(now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+        for task in phase["tasks"]
+            .as_array_mut()
+            .expect("validated tasks array")
+        {
+            if touched.contains(task["id"].as_str().expect("validated task id")) {
+                task["updated_at"] = stamp.clone();
+            }
+        }
+        phase["updated_at"] = stamp;
+        let mut data = serde_json::to_vec_pretty(phase).map_err(|error| error.to_string())?;
+        data.push(b'\n');
+        crate::atomic_write(&phase_path(root, name), &data)
+    })
 }
 
 pub(crate) fn with_lock<T>(
     root: &Path,
     name: &str,
+    f: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    with_file_lock(&phase_path(root, name), f)
+}
+
+pub(crate) fn with_file_lock<T>(
+    path: &Path,
     f: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     struct Lock(PathBuf);
@@ -51,7 +75,7 @@ pub(crate) fn with_lock<T>(
         }
     }
     // Keep the existing lockfile protocol interoperable with older ppm processes.
-    let lock = phase_path(root, name).with_extension("json.lock");
+    let lock = path.with_extension("json.lock");
     let started = Instant::now();
     loop {
         match OpenOptions::new().write(true).create_new(true).open(&lock) {
@@ -144,10 +168,10 @@ pub(crate) fn migrate_plan(project: &Path, plan: &str, dry_run: bool) -> Result<
     let mut tasks = 0;
     // Validate all phases before touching disk. Re-read under lock when applying.
     for name in crate::phase_names(&root)? {
-        let (_, count) = read_raw(&root, &name)?;
-        if count != 0 {
+        let (_, touched) = read_raw(&root, &name)?;
+        if !touched.is_empty() {
             pending.push(name);
-            tasks += count;
+            tasks += touched.len();
         }
     }
     let backup = if dry_run || pending.is_empty() {
@@ -162,7 +186,11 @@ pub(crate) fn migrate_plan(project: &Path, plan: &str, dry_run: bool) -> Result<
         backup_tree(&dir, &backup)?;
         for name in &pending {
             with_lock(&root, name, || {
-                write(&root, name, &read_raw(&root, name)?.0)
+                let (mut phase, touched) = read_raw(&root, name)?;
+                if touched.is_empty() {
+                    return Ok(());
+                }
+                write(&root, name, &mut phase, &touched)
             })?;
         }
         Some(backup)
@@ -197,7 +225,7 @@ pub(crate) fn migrate_format(options: &crate::cli::Options<'_>) -> Result<String
     ))
 }
 
-pub(crate) fn read_raw(root: &Path, name: &str) -> Result<(Value, usize), String> {
+pub(crate) fn read_raw(root: &Path, name: &str) -> Result<(Value, HashSet<String>), String> {
     let path = phase_path(root, name);
     let content = fs::read_to_string(&path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
@@ -241,13 +269,14 @@ pub(crate) fn read_raw(root: &Path, name: &str) -> Result<(Value, usize), String
         .filter(|(index, task)| {
             serde_json::to_string(task).ok().as_deref() != before.get(*index).map(String::as_str)
         })
-        .count();
+        .map(|(_, task)| task["id"].as_str().expect("validated task id").to_owned())
+        .collect();
     Ok((phase, legacy_tasks))
 }
 
 pub(crate) fn read(root: &Path, name: &str) -> Result<Phase, String> {
     let (phase, legacy_tasks) = read_raw(root, name)?;
-    Ok(analyze(&phase, name, legacy_tasks))
+    Ok(analyze(&phase, name, legacy_tasks.len()))
 }
 
 pub(crate) fn analyze(phase: &Value, name: &str, legacy_tasks: usize) -> Phase {

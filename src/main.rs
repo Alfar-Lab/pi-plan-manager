@@ -143,15 +143,21 @@ fn timestamp() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+fn stage_write(path: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, String> {
     let result = (|| {
         let mut temporary =
             tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
         temporary.write_all(bytes)?;
-        temporary.persist(path).map_err(|error| error.error)?;
-        Ok(())
+        Ok(temporary)
     })();
     result.map_err(|error| io_error(&error, "write", path))
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    stage_write(path, bytes)?
+        .persist(path)
+        .map_err(|error| io_error(&error.error, "write", path))?;
+    Ok(())
 }
 
 fn phase_names(root: &Path) -> Result<Vec<String>, String> {

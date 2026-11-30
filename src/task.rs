@@ -328,6 +328,7 @@ fn get(root: &Path, name: &str, id: &str) -> Result<String, String> {
 fn mutate<T>(
     root: &Path,
     name: &str,
+    id: &str,
     f: impl FnOnce(&mut Value) -> Result<T, String>,
 ) -> Result<T, String> {
     let file = root.join("tasks").join(format!("{name}.json"));
@@ -335,10 +336,10 @@ fn mutate<T>(
         return Err(format!("task file not found: {}", file.display()));
     }
     crate::phase::with_lock(root, name, || {
-        let (mut phase, _) = crate::phase::read_raw(root, name)?;
+        let (mut phase, mut touched) = crate::phase::read_raw(root, name)?;
         let result = f(&mut phase)?;
-        crate::phase::validate_phase(&phase, name)?;
-        crate::phase::write(root, name, &phase)?;
+        touched.insert(id.to_owned());
+        crate::phase::write(root, name, &mut phase, &touched)?;
         Ok(result)
     })
 }
@@ -366,7 +367,7 @@ fn editable(task: &Map<String, Value>, id: &str, force: bool) -> Result<(), Stri
 }
 fn remove(root: &Path, name: &str, o: &crate::cli::Options) -> Result<String, String> {
     let id = o.get("task-id");
-    let left = mutate(root, name, |phase| {
+    let left = mutate(root, name, id, |phase| {
         let current = phase
             .get("tasks")
             .and_then(Value::as_array)
@@ -420,7 +421,7 @@ fn set_status(
     next: &str,
 ) -> Result<String, String> {
     let id = o.get("task-id");
-    let (old, phase) = mutate(root, name, |phase| {
+    let (old, phase) = mutate(root, name, id, |phase| {
         let old = {
             let task = phase
                 .get("tasks")
@@ -500,7 +501,7 @@ fn progress(root: &Path, name: &str, o: &crate::cli::Options) -> Result<String, 
     }
     let id = o.get("task-id");
     let entry = serde_json::json!({"time":crate::timestamp(),"detail":text});
-    mutate(root, name, |phase| {
+    mutate(root, name, id, |phase| {
         let task = task_mut(phase, id)?;
         if o.has("replace") {
             task.insert("progress".into(), Value::Array(vec![entry]));
@@ -612,10 +613,13 @@ fn upsert(root: &Path, name: &str, o: &crate::cli::Options) -> Result<String, St
     fs::create_dir_all(&dir).map_err(|e| crate::io_error(&e, "mkdir", &dir))?;
     let file = dir.join(format!("{name}.json"));
     let (phase, results) = crate::phase::with_lock(root, name, || {
-        let mut phase = if file.exists() {
-            crate::phase::read_raw(root, name)?.0
+        let (mut phase, mut touched) = if file.exists() {
+            crate::phase::read_raw(root, name)?
         } else {
-            serde_json::json!({"phase":name,"title":name,"tasks":[]})
+            (
+                serde_json::json!({"phase":name,"title":name,"tasks":[]}),
+                Default::default(),
+            )
         };
         if !o.get("title").is_empty() {
             phase["title"] = Value::String(o.get("title").into());
@@ -676,6 +680,7 @@ fn upsert(root: &Path, name: &str, o: &crate::cli::Options) -> Result<String, St
                 arr.push(task);
             }
             output.push(format!("{id}: {}", if fresh { "added" } else { "updated" }));
+            touched.insert(id);
         }
         crate::phase::validate_phase(&phase, name).map_err(|mut output| {
             for (i, t) in phase["tasks"].as_array().unwrap().iter().enumerate() {
@@ -684,7 +689,7 @@ fn upsert(root: &Path, name: &str, o: &crate::cli::Options) -> Result<String, St
             }
             output
         })?;
-        crate::phase::write(root, name, &phase)?;
+        crate::phase::write(root, name, &mut phase, &touched)?;
         Ok((phase, output))
     })?;
     let final_phase = phase;

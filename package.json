@@ -1,6 +1,6 @@
 {
   "name": "pi-plan-manager",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Agent Skill and CLI for structured project plans, parallel sub-agent execution, and task progress management.",
   "keywords": ["agent-skill", "ai-agent", "claude-code", "opencode", "codex", "project-plan", "task-management", "cli", "pi-package"],
   "author": "Aldi Fahluzi",

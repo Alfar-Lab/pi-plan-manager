@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1]
+
+### Changed
+
+- Cap new progress entries at 400 characters after trimming. Long entries already saved remain readable; new entries over the cap are rejected without truncation.
+- Make task steps optional in strict validation and clarify how planners write runnable checks and workers record concise evidence.
+
 ## [3.1.0]
 
 ### Added
@@ -35,6 +42,7 @@
 
 - All 23 CLI commands run without Node.js or npm. Rust and Cargo are only needed to build from source.
 
+[3.1.1]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v2.0.0...v3.0.0

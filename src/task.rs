@@ -6,6 +6,8 @@ use std::{
     path::Path,
 };
 
+const MAX_PROGRESS_CHARS: usize = 400;
+
 const TRANSITIONS: &[(&str, &[&str])] = &[
     ("in_progress", &["todo", "fail"]),
     ("completed", &["in_progress"]),
@@ -499,6 +501,12 @@ fn progress(root: &Path, name: &str, o: &crate::cli::Options) -> Result<String, 
     if text.is_empty() {
         return Err("task_write_progress requires a non-empty --progress-text".into());
     }
+    let len = text.chars().count();
+    if len > MAX_PROGRESS_CHARS {
+        return Err(format!(
+            "--progress-text: got {len} characters; maximum is {MAX_PROGRESS_CHARS}. Shorten the summary and reference a log if needed."
+        ));
+    }
     let id = o.get("task-id");
     let entry = serde_json::json!({"time":crate::timestamp(),"detail":text});
     mutate(root, name, id, |phase| {
@@ -720,13 +728,6 @@ fn task_warnings(task: &Value) -> Vec<String> {
         .is_none_or(|v| crate::js_trim(v).is_empty())
     {
         missing.push("goal");
-    }
-    if details
-        .and_then(|d| d.get("steps"))
-        .and_then(Value::as_array)
-        .is_none_or(Vec::is_empty)
-    {
-        missing.push("steps");
     }
     if details
         .and_then(|d| d.get("verify"))

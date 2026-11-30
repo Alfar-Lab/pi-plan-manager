@@ -110,7 +110,7 @@ Each `tasks/phase_x.json` uses:
       "details": {
         "goal": "",
         "contract": "",
-        "steps": ["Add something on A", "Create something on B"],
+        "steps": [],
         "verify": ""
       },
       "status": "todo",
@@ -147,7 +147,7 @@ Invariants:
 - `phase` matches the filename without `.json`.
 - IDs remain unique and stable within a phase.
 - Status is exactly `todo`, `in_progress`, `completed`, or `fail`. New tasks start as `todo`.
-- `details` is the self-contained context packet: `goal`, `contract`, `steps` (array of concrete ordered steps), `verify` (exact commands and expected result). The executor maps it to whatever sub agents the client provides.
+- `details` is the self-contained context packet: `goal` (desired end state), `contract`, `steps` (at most 6 concrete ordered steps), `verify` (exact runnable commands and observable acceptance criteria). Use `steps: []` when there are no order-sensitive or genuinely useful non-redundant actions; steps are optional guidance, not a checklist to pad. The executor maps it to whatever sub agents the client provides.
 - `progress` is an array of `{ time, detail }` entries: factual execution records, verification evidence, or failure context.
 - `pre_request` is optional. When present it lists task IDs within the same phase that must reach `completed` before this task can start. Omit it, or use `[]`, for independent parallel-eligible tasks. Entries must reference existing task IDs in the same phase, must not include the task itself, must not duplicate, and must not form cycles.
 - `files` is the task's write ownership: repo-relative paths or globs (`*`, `**`, `?`). A literal path owns itself and everything under it, so `src/users` and `src/users/` both cover `src/users/x.ts`. No absolute paths, no `..`. A task may read anything but must only modify files it owns.
@@ -180,9 +180,9 @@ Default shape:
 A sub agent starts with no memory of the conversation or the plan files. Every task carries a `details` object (`contract` may be empty only when no interface is involved; `plan_validate` warns on the others):
 
 - `goal`: one or two sentences of intended outcome. Nothing else.
-- `contract`: exact signatures, types, schemas, endpoints, or names to honor; paste them, do not reference. Also files that must not be touched.
-- `steps`: array of concrete ordered steps with every design decision already made. One action per entry; never pack several actions into one string with `;`.
-- `verify`: exact commands to run and the expected result, plus observable acceptance criteria (`Done when: ...`).
+- `contract`: what must be true at completion: exact signatures, types, schemas, endpoints, names, notable edge cases, and files that must not be touched. State these directly; leave shell setup and machine-specific paths out.
+- `steps`: optional array of at most 6 concrete ordered steps, with every design decision already made. Use `[]` when no order-sensitive or genuinely useful non-redundant actions exist; do not restate the goal, contract, or verification. One action per entry; never pack several actions into one string with `;`.
+- `verify`: exact runnable commands and observable acceptance criteria (`Done when: ...`). Avoid machine-specific or ephemeral absolute paths and shared exports. Put shared setup in `plan.constraint_invariant.md` and make it available through a repo-relative runner or explicit runtime prerequisites and dispatch instructions; do not rely on a reference-only worker packet.
 
 Owned files go only in the task's `files` array. Never write a `Files:` section into `details` (goal, contract, steps, or verify): it duplicates `files`, drifts from it, and `plan_validate` warns on it. `ppm task_get` already prints the owned files for the worker.
 

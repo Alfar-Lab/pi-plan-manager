@@ -413,6 +413,96 @@ fn task_patch_guards_dependencies_and_progress_are_preserved() {
 }
 
 #[test]
+fn progress_limit_applies_only_to_new_entries() {
+    let temp = Workspace::new();
+    let project = temp.project();
+    init(&project, &temp.0, "demo");
+    let legacy = "old evidence ".repeat(40);
+    let entry = json!({"time": "2000-01-01T00:00:00Z", "detail": legacy});
+    let mut task = json!({"id": "A", "title": "A", "status": "todo"});
+    task["progress"] = json!([entry]);
+    write_phase(&project, "demo", "phase_0", vec![task]);
+
+    let at_limit = "é".repeat(400);
+    let padded = format!("  {at_limit}\n");
+    let mut args = vec![
+        "task_write_progress",
+        "--plan",
+        "demo",
+        "--phase",
+        "phase_0",
+        "--task-id",
+        "A",
+        "--progress-text",
+        &padded,
+    ];
+    success(&args, &project, &temp.0);
+    let rows = tasks(&project, "demo", "phase_0");
+    assert_eq!(rows[0]["progress"][0], entry);
+    assert_eq!(rows[0]["progress"][1]["detail"], at_limit);
+
+    let path = phase_file(&project, "demo", "phase_0");
+    let snapshot = fs::read(&path).unwrap();
+    let over_limit = format!("{at_limit}é");
+    *args.last_mut().unwrap() = &over_limit;
+    for replace in [false, true] {
+        if replace {
+            args.push("--replace");
+        }
+        failure(
+            &args,
+            &project,
+            &temp.0,
+            "got 401 characters; maximum is 400",
+        );
+        assert_eq!(fs::read(&path).unwrap(), snapshot);
+    }
+}
+
+#[test]
+fn task_steps_can_be_empty_or_omitted_in_strict_plans() {
+    let temp = Workspace::new();
+    let project = temp.project();
+    init(&project, &temp.0, "demo");
+    for file in [
+        "plan.objective.md",
+        "plan.constraint_invariant.md",
+        "plan.approach.md",
+        "plan.risk.md",
+    ] {
+        fs::write(project.join(".ppm/demo").join(file), "# Phase phase_0\n").unwrap();
+    }
+    for raw in [
+        r#"{"id":"A","title":"A","agent":"verify","details":{"goal":"Check","verify":"true. Expect exit 0."}}"#,
+        r#"{"id":"A","details":{"steps":[]}}"#,
+    ] {
+        let output = success(
+            &[
+                "task_upsert",
+                "--plan",
+                "demo",
+                "--phase",
+                "phase_0",
+                "--task",
+                raw,
+            ],
+            &project,
+            &temp.0,
+        );
+        assert!(!output.contains("warning:"), "{output}");
+        assert_eq!(
+            tasks(&project, "demo", "phase_0")[0]["details"]["steps"],
+            json!([])
+        );
+        success(
+            &["plan_validate", "--plan", "demo", "--strict"],
+            &project,
+            &temp.0,
+        );
+    }
+}
+
+#[test]
 fn successful_task_mutations_stamp_phase_and_touched_task_timestamps() {
     let temp = Workspace::new();
     let project = temp.project();

@@ -327,9 +327,6 @@ pub(crate) fn lint_phase(phase: &Phase) -> (Vec<String>, Vec<String>) {
         if crate::js_trim(&task.goal).is_empty() {
             missing.push("goal");
         }
-        if task.steps.is_empty() {
-            missing.push("steps");
-        }
         if crate::js_trim(&task.verify).is_empty() {
             missing.push("verify");
         }

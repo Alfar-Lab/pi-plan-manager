@@ -37,7 +37,7 @@ Assess:
 - rollback or migration needs where applicable;
 - parallel efficiency: phases used only as real sync barriers, wave width and critical path from `plan_waves`, false `pre_request` dependencies;
 - file ownership: every concurrent task declares `files`, no overlaps, hotspot files owned by a single foundation or integration task;
-- context packets: each `details` is self-contained (`goal`, `contract`, `steps`, `verify`) with no references to other tasks or plan files, and owned paths appear only in `files`, never as a `Files:` section inside `details`;
+- context packets: each `details` is self-contained (`goal`, `contract`, `steps`, `verify`) with no references to other tasks or plan files; `steps` may be `[]` when no order-sensitive or genuinely useful non-redundant actions exist; verify commands are runnable with observable criteria and no machine-specific or ephemeral absolute paths or shared exports; owned paths appear only in `files`, never as a `Files:` section inside `details`;
 - `agent` role hints and a closing integration/verify task per phase;
 - execution readiness.
 

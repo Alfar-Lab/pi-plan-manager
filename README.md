@@ -107,7 +107,7 @@ A phase file looks like this:
       "title": "Users endpoint",
       "agent": "implement",
       "files": ["src/users/"],
-      "details": { "goal": "...", "contract": "...", "steps": ["...", "..."], "verify": "npm test; Done when: ..." },
+      "details": { "goal": "...", "contract": "...", "steps": [], "verify": "npm test; Done when: ..." },
       "status": "todo",
       "progress": []
     },
@@ -219,14 +219,14 @@ ppm task_remove --plan <name> --phase <phase_x> --task-id <id> [--force]        
 When `ppm` writes a phase, it sets the phase's `updated_at` and each task it adds, edits, or reformats to the same UTC time (`YYYY-MM-DDTHH:MM:SSZ`) from the system clock. Task removal updates the phase, not the remaining tasks unless their legacy fields were also normalized. `migrate_format` follows the same rules on phases it rewrites. Read-only commands, dry runs, and rejected edits leave timestamps unchanged. Plans without `metadata.json` still work; task commands do not create it.
 
 - Status transitions: `todo|fail -> in_progress -> completed|fail`, `todo -> fail`, and `task_reset` returns any status to `todo`. `task_in_progress` also refuses tasks with unmet `pre_request` and tasks in a phase whose earlier phases are not complete. `--force` skips these guards for manual repair only.
-- `task_write_progress` appends a timestamped entry; `--replace` overwrites the log.
+- `task_write_progress` appends a timestamped entry; `--replace` overwrites the log. Newly written `detail` is trimmed, then limited to 400 Unicode scalar characters for both append and replace; the CLI rejects over-limit text without truncating it. Legacy entries remain readable and unchanged.
 - Writes to a phase file are serialized with a lockfile, so parallel workers do not lose updates.
 
 ### Task fields
 
 | Field | Required | Meaning |
 |---|---|---|
-| `id`, `title`, `details` | yes | Stable ID, short title, self-contained context packet `{ goal, contract, steps[], verify }`. Owned paths go in `files`, never in `details`. |
+| `id`, `title`, `details` | yes | Stable ID, short title, self-contained context packet `{ goal, contract, steps[], verify }`. `steps` may be `[]` when no useful non-redundant ordered actions exist. Owned paths go in `files`, never in `details`. |
 | `status` | yes | `todo`, `in_progress`, `completed`, or `fail` |
 | `progress` | yes | Execution log: array of `{ time, detail }` (may be `[]`) |
 | `pre_request` | no | IDs in the same phase that must be `completed` first |

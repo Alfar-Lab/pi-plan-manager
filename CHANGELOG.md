@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.1.2]
+
+### Fixed
+
+- Match CLI validation in the Project Plan panel: empty or omitted task steps no longer trigger a warning. Missing goals and verification still warn.
+
+### Added
+
+- Switch between plans in Git worktrees from the Project Plan panel without switching chats.
+
 ## [3.1.1]
 
 ### Changed
@@ -42,6 +52,7 @@
 
 - All 23 CLI commands run without Node.js or npm. Rust and Cargo are only needed to build from source.
 
+[3.1.2]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/Alfar-Lab/pi-plan-manager/compare/v3.0.0...v3.0.1

@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 
-function mount(cwd, { listStatus = 200, delay, nested = false } = {}) {
+function mount(cwd, { listStatus = 200, delay, nested = false, phase } = {}) {
   const main = '/repos/acme', linked = '/elsewhere/acme fix', empty = '/repos/acme/worktrees/empty';
   const worktrees = [{ path: main, branch: 'main' }, { path: linked, branch: 'fix/plan' }, { path: empty, branch: null }];
   const files = new Map([
@@ -11,6 +11,9 @@ function mount(cwd, { listStatus = 200, delay, nested = false } = {}) {
     [main + '/.ppm', [{ name: 'main-plan', isDir: true }]],
     [linked + '/.ppm', [{ name: 'linked-plan', isDir: true }]],
   ]);
+  const tasksDir = main + '/.ppm/main-plan/tasks';
+  const phasePath = tasksDir + '/phase_0.json';
+  if (phase) files.set(tasksDir, [{ name: 'phase_0.json', isDir: false }]);
   if (nested) {
     files.set(main + '/sub', [{ name: '.ppm', isDir: true }]);
     files.set(main + '/sub/.ppm', [{ name: 'nested-plan', isDir: true }]);
@@ -46,6 +49,7 @@ function mount(cwd, { listStatus = 200, delay, nested = false } = {}) {
       const path = decodeURIComponent(target.pathname.replace('/api/files', ''));
       reads.push(path);
       if (delay) await delay(path);
+      if (phase && path === phasePath) return response(200, { content: JSON.stringify(phase) });
       const entries = files.get(path);
       return entries ? response(200, { entries }) : response(404, {});
     },
@@ -63,6 +67,20 @@ function mount(cwd, { listStatus = 200, delay, nested = false } = {}) {
 }
 
 const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test('panel lint allows empty or omitted steps but still warns on missing goal and verify', async () => {
+  const complete = { goal: 'Fix lint', contract: 'Steps are optional.', verify: 'Run panel tests.' };
+  const task = (id, details) => ({ id, title: id, status: 'todo', agent: 'implement', files: [id + '.js'], details });
+  const panel = mount('/repos/acme', { phase: { phase: 'phase_0', tasks: [
+    task('EMPTY', { ...complete, steps: [] }),
+    task('OMITTED', complete),
+    task('MISSING', { contract: complete.contract }),
+  ] } });
+  await settled();
+  const html = panel.content();
+  assert.doesNotMatch(html, /(?:EMPTY|OMITTED): details missing context-packet fields/);
+  assert.match(html, /MISSING: details missing context-packet fields: goal, verify</);
+});
 
 test('shows same-repo worktrees and switches plans without switching chat', async () => {
   const panel = mount('/repos/acme');

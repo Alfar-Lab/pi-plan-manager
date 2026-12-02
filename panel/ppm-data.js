@@ -390,7 +390,6 @@
       var d = task.details || {};
       var missing = [];
       if (!d.goal || !String(d.goal).trim()) missing.push("goal");
-      if (!Array.isArray(d.steps) || !d.steps.length) missing.push("steps");
       if (!d.verify || !String(d.verify).trim()) missing.push("verify");
       if (missing.length) warnings.push(task.id + ": details missing context-packet fields: " + missing.join(", "));
       if (FILES_IN_DETAILS.test([d.goal, d.contract].concat(d.steps || [], [d.verify]).join("\n"))) warnings.push(task.id + ': details contains a "Files:" section; list owned paths only in the files array');
